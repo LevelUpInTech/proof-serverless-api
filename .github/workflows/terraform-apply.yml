@@ -1,13 +1,8 @@
 name: terraform-apply
 
+# Manual-trigger only. Fork the repo, set up OIDC + the required vars
+# (see docs/ARCHITECTURE.md), then run this from the Actions tab.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "terraform/**"
-      - "src/lambda/**"
-      - "scripts/package_lambda.sh"
-      - ".github/workflows/terraform-apply.yml"
   workflow_dispatch:
 
 permissions:
