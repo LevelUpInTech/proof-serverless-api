@@ -1,0 +1,13 @@
+# Rename this file to backend.tf and fill in your values.
+# The S3 bucket and DynamoDB lock table must exist BEFORE running `terraform init`.
+# See docs/ARCHITECTURE.md → "Remote state bootstrap."
+
+terraform {
+  backend "s3" {
+    bucket         = "<your-tf-state-bucket-name>"
+    key            = "proof-serverless-api/dev/terraform.tfstate"
+    region         = "us-east-1"
+    dynamodb_table = "<your-tf-lock-table>"
+    encrypt        = true
+  }
+}

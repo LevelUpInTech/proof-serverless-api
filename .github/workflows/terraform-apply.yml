@@ -1,0 +1,85 @@
+name: terraform-apply
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - "src/lambda/**"
+      - "scripts/package_lambda.sh"
+      - ".github/workflows/terraform-apply.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: tf-apply-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: terraform
+
+    env:
+      TF_IN_AUTOMATION: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.6.6
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Package Lambda functions
+        working-directory: .
+        run: ./scripts/package_lambda.sh
+
+      - name: Render backend.tf
+        run: |
+          cat > backend.tf <<EOF
+          terraform {
+            backend "s3" {
+              bucket         = "${{ vars.TF_STATE_BUCKET }}"
+              key            = "proof-serverless-api/dev/terraform.tfstate"
+              region         = "${{ vars.AWS_REGION }}"
+              dynamodb_table = "${{ vars.TF_STATE_LOCK_TABLE }}"
+              encrypt        = true
+            }
+          }
+          EOF
+
+      - name: Terraform init
+        run: terraform init -input=false
+
+      - name: Terraform apply
+        run: |
+          terraform apply -input=false -auto-approve \
+            -var="alert_email=${{ vars.ALERT_EMAIL }}"
+
+      - name: Smoke test API
+        run: |
+          API_URL=$(terraform output -raw api_invoke_url)
+          echo "API: $API_URL"
+          curl -fsS -X POST "$API_URL/transactions" \
+            -H "Content-Type: application/json" \
+            -d '{"user_id":"ci_smoke","amount":1.00,"currency":"USD","merchant":"ci"}'
